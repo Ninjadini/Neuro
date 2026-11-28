@@ -9,6 +9,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   add to it or wrap it; every provider gets a turn. `ObjectInspector.Data.Inline` marks a cell of a row, and
   `ObjectInspectorFields.WrapAbove` / `WrapBelow` / `WrapBeside` are the common wraps.
 
+### Changed
+- The binary reader no longer fails the whole read on an object whose sub type tag this build doesn't
+  know ("Sub type tag ... is not registered"): a list or dictionary leaves the item out, and a field
+  holding one reads as null. A top-level object and JSON still throw.
+
 ### Removed
 - `ICustomNeuroEditorProvider.CreateCustomFieldHeader` - a `DecorateField` returning
   `ObjectInspectorFields.WrapAbove(element, header)` does the same.

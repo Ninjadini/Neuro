@@ -143,6 +143,11 @@ Follow protobuf's rules.
 - **Breaking:** reusing a retired tag; changing a field's type without changing its tag; reusing a
   retired subtype tag; restructuring a polymorphic hierarchy.
 - Reading data with unknown tags in it is fine - they are skipped.
+- **Binary data holding an object of an unknown sub class still reads**: a list or dictionary leaves
+  the item out, and a field holding one reads as null - everything around it reads as usual. So
+  removing a class costs the objects of it, not the whole read (a save's list of modules, a queued
+  reward). Code reading such data must expect the nulls. A top-level object of an unknown class, and
+  JSON, still throw ("Sub type tag ... is not registered").
 
 ## Picking the next free tag
 

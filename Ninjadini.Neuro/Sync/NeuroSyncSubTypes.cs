@@ -12,6 +12,8 @@ namespace Ninjadini.Neuro.Sync
         static Dictionary<uint, NeuroSyncDelegate<TRootType>> _subClassesByTag;
         internal static Dictionary<Type, uint> _tagBySubClass;
         static NeuroSyncSubDelegate<TRootType> Delegate;
+        /// Set on a sub class's table to its root's IsKnownTag - a sub class holds no tag table of its own.
+        static Func<uint, bool> _isKnownTagOfRoot;
         
         internal static void RegisterSubClass<TSubClass>(uint tag) where TSubClass : class, TRootType
         {
@@ -69,6 +71,7 @@ namespace Ninjadini.Neuro.Sync
             }
             _tagBySubClass[typeof(TSubClass)] = tag;
             NeuroSyncSubTypes<TSubClass>._tagBySubClass = _tagBySubClass;
+            NeuroSyncSubTypes<TSubClass>._isKnownTagOfRoot ??= IsKnownTag;
             NeuroSyncSubTypes<TSubClass>.Delegate = (INeuroSync neuro, uint tag, ref TSubClass value) =>
             {
                 var baseValue = value != null ? (TRootType)value : default;
@@ -127,6 +130,21 @@ namespace Ninjadini.Neuro.Sync
             {
                 GetSubClassDelegateOrThrow(tag)(neuro, ref baseValue);
             }
+        }
+
+        /// Whether a sub type tag read from data names a class this build has - false for one written by a
+        /// build that had a sub class this one has dropped (or not got yet), which readers skip in a collection.
+        internal static bool IsKnownTag(uint tag)
+        {
+            if (tag == 0)
+            {
+                return true;
+            }
+            if (_subClassesByTag != null)
+            {
+                return _subClassesByTag.ContainsKey(tag);
+            }
+            return _isKnownTagOfRoot != null && _isKnownTagOfRoot(tag);
         }
 
         static NeuroSyncDelegate<TRootType> GetSubClassDelegateOrThrow(uint tag)

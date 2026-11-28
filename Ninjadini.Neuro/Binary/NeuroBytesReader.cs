@@ -455,7 +455,16 @@ namespace Ninjadini.Neuro
                     if (sizeType == NeuroConstants.ChildWithType)
                     {
                         var tag = proto.ReadUint();
-                        NeuroSyncSubTypes<T>.Sync(this, tag, ref value);
+                        if (NeuroSyncSubTypes<T>.IsKnownTag(tag))
+                        {
+                            NeuroSyncSubTypes<T>.Sync(this, tag, ref value);
+                        }
+                        else
+                        {
+                            // A sub class this build doesn't have, as in a list: the field reads as empty
+                            // and the seek below steps over what was written for it.
+                            value = default;
+                        }
                     }
                     else if (NeuroSyncTypes<T>.SizeType == NeuroConstants.ChildWithType)
                     {
@@ -523,14 +532,23 @@ namespace Ninjadini.Neuro
                     values.Capacity = count;
                 }
                 var del = NeuroSyncTypes<T>.GetOrThrow();
-                
+                // Where the next item goes - behind i once an item of an unknown sub type has been skipped.
+                var written = 0;
                 for(var i = 0; i < count; i++)
                 {
                     nextKey = 0;
-                    T value = i < values.Count ? values[i] : default;
+                    T value = written < values.Count ? values[written] : default;
                     if (sizeType == NeuroConstants.ChildWithType)
                     {
                         var itemTypeTagOrNull = proto.ReadUint();
+                        if (itemTypeTagOrNull != 0 && !NeuroSyncSubTypes<T>.IsKnownTag(itemTypeTagOrNull - 1))
+                        {
+                            // A sub class this build doesn't have - removed since the data was written, or
+                            // added by a newer build. Step over its fields and leave it out of the list, so
+                            // one retired class costs that item rather than the whole read.
+                            SeekKey(uint.MaxValue);
+                            continue;
+                        }
                         if (itemTypeTagOrNull != 0)
                         {
                             NeuroSyncSubTypes<T>.Sync(this, itemTypeTagOrNull - 1, ref value);
@@ -555,14 +573,19 @@ namespace Ninjadini.Neuro
                             SeekKey(uint.MaxValue);
                         }
                     }
-                    if (i < values.Count)
+                    if (written < values.Count)
                     {
-                        values[i] = value;
+                        values[written] = value;
                     }
                     else
                     {
                         values.Add(value);
                     }
+                    written++;
+                }
+                if (values.Count > written)
+                {
+                    values.RemoveRange(written, values.Count - written);
                 }
                 nextKey = key;
             }
@@ -617,6 +640,12 @@ namespace Ninjadini.Neuro
                     }
                     else if (vSizeType == NeuroConstants.ChildWithType)
                     {
+                        if (!NeuroSyncSubTypes<TValue>.IsKnownTag(itemHeader - 1))
+                        {
+                            // An unknown sub class, as in a list: the entry is left out.
+                            SeekKey(uint.MaxValue);
+                            continue;
+                        }
                         NeuroSyncSubTypes<TValue>.Sync(this, itemHeader - 1, ref itemValue);
                         SeekKey(uint.MaxValue);
                     }
