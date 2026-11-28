@@ -49,9 +49,35 @@ stay pending in `HasPendingFileChanges`, and entering play mode reloads everythi
 ## RefIds are base36 in files and JSON
 
 A `RefId` is always a `uint` in memory and in binary. In **file names and JSON** it is spelled in base36
-(`0-9a-z`), which keeps a generated id at 4 characters and 3 bytes. Generated ids fall in
-`NeuroRefId.GeneratedMinValue`..`GeneratedMaxValue` (46656..1679615) so they are always exactly 4 chars,
-and are random rather than sequential so branches do not collide.
+(`0-9a-z`). Binary writes it as a varint: under 128 is 1 byte, under 16384 is 2, a 4 char id is 3.
+
+### How a new item's id is picked
+
+`NeuroEditorDataProvider.FindNextId(type)` picks it, by the project setting `RefIdGeneration`
+(Project Settings > Ninjadini ❖ Neuro), which each type can override with `RefIdGeneration` in its type
+settings (the ▼ beside the type in the Neuro editor;
+`NeuroUnityEditorSettings.GetRefIdGeneration(type)` resolves the two):
+
+- `Random` (the default): a random id in `NeuroRefId.GeneratedMinValue`..`GeneratedMaxValue`
+  (46656..1679615), always exactly 4 chars and 3 bytes. Branches adding items at once almost never collide.
+- `LowestFree`: the lowest id from 1 up that is neither in use nor retired - it fills gaps - so ids stay at
+  1-2 bytes. Worth it for a type that saves hold many of.
+- `AfterHighest`: one past the highest id the type has in use or retired, so ids run in the order items were
+  added and a gap is never filled. Ids in the random range (`GeneratedMinValue` up) are not counted, or one
+  old random id would put every new one at 3 bytes.
+
+With either of the last two, two branches adding the same type at once get the same id. The per-type
+override's values are Default / ForceLowestFree / ForceRandom / ForceAfterHighest.
+
+Neither mode ever picks a **retired** id. Each type's settings hold `RetiredRefIds` (base36, space
+separated, in `ProjectSettings/NeuroSettings.asset`): the ids its items once had. `Delete()` retires the
+item's id, `ChangeRefId()` retires the old id, and putting an id back by hand (`Add(obj, customRefId)`,
+`AddAtPath`, a change to it, undo) takes it off the list. That is what keeps a save or a hard-coded id that
+still holds a removed item from silently turning into the next new one. `GetRetiredRefIds(type)` /
+`SetRefIdRetired(type, id, retired)` on `NeuroUnityEditorSettings` read and edit it; a deletion made
+outside the editor (git, a script deleting the file) is not seen, so retire it by hand. Undoing a create
+retires the id too - one wasted slot, never a reuse. Code that adds items should pass no id and let
+`FindNextId` choose, rather than working out its own "next" id.
 
 File names and JSON ref values print the id and the RefName together (`4zbc-my_item.json`,
 `"myItem": "4zbc:my_item"`); only the id resolves, everything after the `-` / `:` is ignored on load.

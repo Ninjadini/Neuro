@@ -18,7 +18,8 @@ namespace Ninjadini.Neuro
     {
         public const int Radix = 36;
         
-        /// The range NeuroEditorDataProvider.FindNextId() picks a new RefId from - 36^3 (`1000`) to 36^4 - 1
+        /// The range NeuroEditorDataProvider.FindNextId() picks a random RefId from (its `Random` generation; `LowestFree`
+        /// ignores it) - 36^3 (`1000`) to 36^4 - 1
         /// (`zzzz`). Every value in it is exactly 4 base36 chars, and under the 2^21 - 1 that fits in a 3 byte
         /// varint, so a generated id costs 4 chars in a file name and 3 bytes in the binary format.
         ///

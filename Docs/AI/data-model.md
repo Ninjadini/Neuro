@@ -85,8 +85,9 @@ public interface ISingletonReferencable : IReferencable { }   // exactly one ite
 ```
 
 `RefId` is a `uint`, unique per root type, and is what links are stored as. `RefName` is a
-human-readable label and need not be unique. Newly created ids are random rather than sequential so two
-branches do not collide on merge.
+human-readable label and need not be unique. Newly created ids are random by default, so two branches do
+not collide on merge, or the lowest free one if the project or type asks for it, and never one an item
+once had - see "How a new item's id is picked" in [unity.md](unity.md).
 
 `Reference<T>` is a struct wrapping just the `RefId`. It implicitly converts to/from `uint` and from `T`,
 and compares by id. `HasRefId` / `HasNoRefId` test for unset. Resolve with `GetValue()`,

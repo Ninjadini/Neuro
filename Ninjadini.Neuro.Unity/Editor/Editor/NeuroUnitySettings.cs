@@ -45,6 +45,15 @@ namespace Ninjadini.Neuro.Editor
                  "Default value: true")]
         public bool AutoReloadChangedDataFiles = true;
 
+        [Tooltip("How a new item's RefId is picked.\n\n" +
+                 "Random: a random 4 char id (46656 to 1679615, 3 bytes in binary). Two branches adding items at once almost never collide.\n\n" +
+                 "LowestFree: the lowest id its type has free, filling gaps, so ids stay small - under 128 is 1 byte in binary, under 16384 is 2.\n\n" +
+                 "AfterHighest: one past the highest id its type has in use or retired, not counting random ones - small too, in the order items were added, never filling a gap.\n\n" +
+                 "LowestFree and AfterHighest give two branches adding the same type at once the same id, so suit a project with one person adding data at a time. " +
+                 "No mode ever picks an id in the type's RetiredRefIds.\n" +
+                 "Default value: Random")]
+        public NeuroRefIdGeneration RefIdGeneration = NeuroRefIdGeneration.Random;
+
         [Header("Advanced")]
         [Tooltip("This is required for Neuro to function properly but you can disable it if you know what you are doing.\nDefault value: true")]
         public bool BakeAutoTypeRegistryForBuild = true;
@@ -80,6 +89,51 @@ namespace Ninjadini.Neuro.Editor
         {
             var rootType = NeuroReferences.GetRootReferencable(type);
             return ClassSettings?.FirstOrDefault(s => s.Type.GetNeuroType() == rootType);
+        }
+
+        /// How new RefIds of this type are picked: its own RefIdGeneration if it forces one, else the project's.
+        public NeuroRefIdGeneration GetRefIdGeneration(Type type)
+        {
+            switch (FindTypeSetting(type)?.RefIdGeneration ?? NeuroRefIdGenerationOverride.Default)
+            {
+                case NeuroRefIdGenerationOverride.ForceLowestFree: return NeuroRefIdGeneration.LowestFree;
+                case NeuroRefIdGenerationOverride.ForceRandom: return NeuroRefIdGeneration.Random;
+                case NeuroRefIdGenerationOverride.ForceAfterHighest: return NeuroRefIdGeneration.AfterHighest;
+                default: return RefIdGeneration;
+            }
+        }
+
+        /// The type's RetiredRefIds, empty if it has none. See NeuroEditorTypeItemSetting.RetiredRefIds.
+        public IReadOnlyList<uint> GetRetiredRefIds(Type type)
+        {
+            return (IReadOnlyList<uint>)FindTypeSetting(type)?.GetRetiredRefIds() ?? Array.Empty<uint>();
+        }
+
+        /// Adds the id to, or takes it off, the type's RetiredRefIds, saving the settings if that changed anything.
+        /// NeuroEditorDataProvider does this itself as items are deleted, moved and added - call it only for an id
+        /// that went some other way.
+        public void SetRefIdRetired(Type type, uint refId, bool retired)
+        {
+            if (refId == 0)
+            {
+                return;
+            }
+            var setting = FindTypeSetting(type);
+            if (setting == null)
+            {
+                var rootType = NeuroReferences.GetRootReferencable(type);
+                if (!retired || rootType == null)
+                {
+                    return;
+                }
+                setting = new NeuroEditorTypeItemSetting();
+                setting.SetDefaults(rootType);
+                ClassSettings.Add(setting);
+            }
+            if (setting.SetRetired(refId, retired))
+            {
+                Save();
+            }
         }
         
         public static string GetTypeDropDownName(Type type)

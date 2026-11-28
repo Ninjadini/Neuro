@@ -565,6 +565,42 @@ namespace Ninjadini.Neuro.Editor
                     }
                 }
             }
+            var settings = NeuroUnityEditorSettings.Get();
+            foreach (var retired in settings.GetRetiredRefIds(rootType))
+            {
+                used.Add(retired);
+            }
+            var generation = settings.GetRefIdGeneration(rootType);
+            if (generation == NeuroRefIdGeneration.AfterHighest)
+            {
+                // used holds the retired ids as well, so this is past every id the type has ever had. Ids in the
+                // random range are a numbering of their own and left out, or one of them would set every new id at 3 bytes.
+                var highest = 0u;
+                foreach (var usedId in used)
+                {
+                    if (usedId < NeuroRefId.GeneratedMinValue && usedId > highest)
+                    {
+                        highest = usedId;
+                    }
+                }
+                for (var id = highest + 1; id < uint.MaxValue; id++)
+                {
+                    if (!used.Contains(id))
+                    {
+                        return id;
+                    }
+                }
+            }
+            if (generation == NeuroRefIdGeneration.LowestFree)
+            {
+                for (var id = 1u; id < uint.MaxValue; id++)
+                {
+                    if (!used.Contains(id))
+                    {
+                        return id;
+                    }
+                }
+            }
             const int maxAttempts = 1000;
             for (var attempt = 0; attempt < maxAttempts; attempt++)
             {
@@ -630,6 +666,8 @@ namespace Ninjadini.Neuro.Editor
             {
                 throw new Exception($"Object with RefId `{NeuroEditorUtils.DisplayRefId(newObj.RefId)}` already exists for type `{type.Name}`");
             }
+            // an id put back by hand (or by undoing a delete) is in use again.
+            NeuroUnityEditorSettings.Get().SetRefIdRetired(type, newObj.RefId, false);
             if (string.IsNullOrEmpty(filePath))
             {
                 filePath = Path.Combine(GetDirForType(type), GetFileName(newObj) + ".json");
@@ -719,8 +757,14 @@ namespace Ninjadini.Neuro.Editor
             }
         }
 
+        /// Removes the item and its file, and retires its RefId (NeuroEditorTypeItemSetting.RetiredRefIds) so no
+        /// new item is handed it.
         public void Delete(NeuroDataFile dataFile)
         {
+            if (dataFile.RootType != null)
+            {
+                NeuroUnityEditorSettings.Get().SetRefIdRetired(dataFile.RootType, dataFile.RefId, true);
+            }
             var value = dataFile.Value;
             if (value != null)
             {
@@ -771,6 +815,10 @@ namespace Ninjadini.Neuro.Editor
             }
 
             var updated = RewriteReferencesTo(rootType, oldRefId, newRefId);
+            // the old id may still sit in a save or in code, so no new item gets it; the new one was asked for by name.
+            var settings = NeuroUnityEditorSettings.Get();
+            settings.SetRefIdRetired(rootType, oldRefId, true);
+            settings.SetRefIdRetired(rootType, newRefId, false);
 
             var table = References.GetTable(rootType);
             table.Unregister(oldRefId);
