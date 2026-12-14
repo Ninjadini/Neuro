@@ -223,6 +223,7 @@ namespace Ninjadini.Neuro.Editor
                 searchField = new ToolbarSearchField();
                 searchField.style.right = 2;
                 searchField.RegisterValueChangedCallback(OnSearchFieldChanged);
+                searchField.RegisterCallback<KeyDownEvent>(OnSearchFieldKeyDown, TrickleDown.TrickleDown);
                 if (SearchSideElement != null)
                 {
                     var searchRow = new VisualElement();
@@ -402,6 +403,24 @@ namespace Ninjadini.Neuro.Editor
             void OnSearchFieldChanged(ChangeEvent<string> evt)
             {
                 RefreshChoices(evt.newValue);
+            }
+
+            void OnSearchFieldKeyDown(KeyDownEvent evt)
+            {
+                if (evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter)
+                {
+                    return;
+                }
+                evt.StopImmediatePropagation();
+                if (string.IsNullOrEmpty(searchTerm))
+                {
+                    return;
+                }
+                var index = rows.FindIndex(r => !r.IsHeader);
+                if (index >= 0)
+                {
+                    listView.selectedIndex = index;
+                }
             }
             
             void RefreshChoices(string searchTerm = null)
